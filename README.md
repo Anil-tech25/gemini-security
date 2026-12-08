@@ -73,19 +73,22 @@ The app opens at http://localhost:8501. Stop it with `Ctrl+C`.
 
 ## Agent with tools (week 5)
 
-`agent.py` is a security review agent built with [Google ADK](https://github.com/google/adk-python). Instead of one Gemini call, Gemini can ask for files with two tools from `tools.py`, and ADK repeats the loop (model → tool → model) until Gemini gives a final report or reaches the limit.
+`agent.py` is a security review agent built with [Google ADK](https://github.com/google/adk-python). Instead of one Gemini call, Gemini can ask for files with three tools from `tools.py`, and ADK repeats the loop (model → tool → model) until Gemini gives a final report or reaches the limit.
 
 | Tool | Input | Returns |
 |---|---|---|
-| `list_files()` | nothing | the files in `sample_app/` |
+| `list_files()` | nothing | the Python files in the chosen folder (default `sample_app/`), including subfolders |
+| `search_code(query)` | exact text, for example `subprocess` | matching lines with file name and line number, and `truncated` |
 | `read_file(path, start_line, end_line)` | a file name and line range | the code with line numbers, `total_lines` and `truncated` |
 
 **Limits and safety:**
 
-- The tools can only read files inside `sample_app/`. A request like `../.env` is refused, so the API key stays private.
+- The tools can only read the `.py` files that `list_files` shows inside the chosen folder. A request like `../.env` is refused, so the API key stays private.
+- `list_files` skips `.git`, `venv`, `.venv`, `__pycache__` and `node_modules`, and returns at most 200 files.
 - `read_file` returns at most 80 lines and 6000 characters per call.
+- `search_code` is case-sensitive and returns at most 30 matches (6000 characters). No match is not an error; an empty search returns an `error`.
 - The agent makes at most 8 Gemini calls (`MAX_LLM_CALLS`).
-- The files in `sample_app/` are only read as text. They are never run.
+- The files are only read as text. They are never run.
 
 **Sample app:** `sample_app/` is a small "ping a host" feature. User input goes from `app.py` through `checks.py` to `network.py`, where it is run in a shell. To find the bug, the agent has to follow the input across all three files.
 
@@ -95,12 +98,19 @@ The app opens at http://localhost:8501. Stop it with `Ctrl+C`.
 python agent.py
 ```
 
-It prints each tool call and result, then a report with Findings, Files checked and Limitations. The run and my assessment are in [results.md](results.md) (Experiment 4).
+This reviews `sample_app/`. To review another folder, put its path after the command:
+
+```
+python agent.py C:\path\to\your\project
+```
+
+If the folder does not exist or has no Python files, the agent stops before calling Gemini. It prints each tool call and result, then a report with Findings, Files checked and Limitations. The run and my assessment are in [results.md](results.md) (Experiment 4).
 
 **Try the tools directly** (no API key needed):
 
 ```
 python -c "from tools import list_files, read_file; print(list_files()); print(read_file('app.py'))"
+python -c "from tools import search_code; print(search_code('subprocess'))"
 ```
 
 ## Experiments
